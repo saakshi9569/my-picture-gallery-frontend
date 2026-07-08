@@ -1,6 +1,6 @@
-// const API_BASE_URL = "http://localhost:3000/api";
-// export const BASE_URL = "http://localhost:3000";
-// const QR_Code_URL = "http://localhost:3001";
+// const API_BASE_URL = "http://localhost:3002/api";
+// export const BASE_URL = "http://localhost:3002";
+// const QR_Code_URL = "http://localhost:3002";
 // const FREE_SUBSCRIPTION_SLUG = "free_trial_1753697474"
 // const FREE_SUBSCRIPTION_SLUG = "free_trial_1753708521";
 export const BASE_URL = "https://staging.mypicturegallery.com/apis";
@@ -70,6 +70,8 @@ const URLS = {
   watermarkPreview: `${API_BASE_URL}/watermark/preview`,
   userSubscriptionFirstTime: `${API_BASE_URL}/check/first-time-subscription`,
   promoCodeValidation: `${API_BASE_URL}/promotional-offers/validation`,
+  submitFeedback: `${API_BASE_URL}/feedback`,
+  updateSubscriptionStatus: `${API_BASE_URL}/update-subscription-status`,
   updateEvent: (eventId) => `${API_BASE_URL}/eventUpdate/${eventId}`,
   deleteEvent: (eventId) => `${API_BASE_URL}/eventdelete/${eventId}`,
   qrCodegenerate: (eventId) => `${API_BASE_URL}/qrcode/event/${eventId}`,
@@ -81,6 +83,12 @@ const URLS = {
   getPresignedUrls: (eventId, albumId) => `${API_BASE_URL}/albums/${eventId}/${albumId}/get-presigned-url`,
   duplicateImageCheck: (albumId) => `${API_BASE_URL}/images/duplicate-check/${albumId}`,
   multipartUpload: (eventId, albumId) => `${API_BASE_URL}/initiate-upload/${eventId}/${albumId}`,
+
+  businessInformation: {
+    store: `${API_BASE_URL}/business/store`,
+    update: `${API_BASE_URL}/business/update`,
+    get: `${API_BASE_URL}/business/get`,
+  }
   // userMemoryUsage: `${API_BASE_URL}/user/storage-stats`,
 };
 

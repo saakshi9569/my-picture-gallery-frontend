@@ -38,3 +38,5 @@ export { default as EmailOutlinedIcon } from "@mui/icons-material/EmailOutlined"
 export { default as LockOutlinedIcon } from "@mui/icons-material/LockOutlined"; 
 export { default as OpacityIcon } from "@mui/icons-material/Opacity";
 export { default as CheckCircleOutlineIcon } from "@mui/icons-material/CheckCircleOutline";
+export { default as ExpandLessIcon } from "@mui/icons-material/ExpandLess";
+export { default as AttachMoneyIcon } from "@mui/icons-material/AttachMoney";

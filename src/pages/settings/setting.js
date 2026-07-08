@@ -12,7 +12,9 @@ import {
     DialogTitle,
     DialogContent,
     DialogActions,
-    Stack
+    Stack,
+    Tabs,
+    Tab
 } from "@mui/material";
 import { RefreshIcon, CameraAltIcon } from "../../utils/icons";
 import imageCompression from 'browser-image-compression';
@@ -38,7 +40,45 @@ const Settings = () => {
     const [newPassword, setNewPassword] = useState("");
     const [confirmNewPassword, setConfirmNewPassword] = useState("");
     const [changePasswordToggle, setChangePasswordToggle] = useState(false);
-    
+    const [activeTab, setActiveTab] = useState(0);
+    const [businessId, setBusinessId] = useState("");
+    const [businessName, setBusinessName] = useState("");
+    const [businessAlias, setBusinessAlias] = useState("");
+    const [businessEmail, setBusinessEmail] = useState("");
+    const [businessPhone, setBusinessPhone] = useState("");
+    const [businessTaxId, setBusinessTaxId] = useState("");
+
+    const getUserId = () => {
+        const storedUserData = localStorage.getItem("Userdata");
+        if (!storedUserData) return null;
+        const user = JSON.parse(storedUserData);
+        return user.id || user.user_id || user.user?.id || user.data?.id || null;
+    };
+
+    const applyBusinessData = (biz) => {
+        if (!biz) return;
+        setBusinessId(biz.id ?? "");
+        setBusinessName(biz.business_name ?? "");
+        setBusinessAlias(biz.business_alias ?? "");
+        setBusinessEmail(biz.business_email ?? "");
+        setBusinessPhone(biz.business_phone ?? "");
+        setBusinessTaxId(biz.business_tax_id ?? "");
+    };
+
+    const fetchBusinessInfo = async () => {
+        try {
+            const request = new HttpRequests();
+            const response = await request.get(URLS.businessInformation.get);
+            if (response?.status === 200 && response.data) {
+                const biz = response.data.business ?? response.data;
+                applyBusinessData(biz);
+            }
+        } catch (error) {
+            if (error?.status !== 404) {
+                console.error("Failed to fetch business information:", error);
+            }
+        }
+    };
 
     useEffect(() => {
         const storedUserData = localStorage.getItem("Userdata");
@@ -54,6 +94,7 @@ const Settings = () => {
             }
             setReferralCode(user.referral_code);
         }
+        fetchBusinessInfo();
     }, []);
 
     const handleProfilePicUpload = async (e) => {
@@ -235,7 +276,67 @@ const Settings = () => {
             console.error("Failed to fetch referral code", error);
             showMessage("Failed to generate referral code", "error");
         }
-    }
+    };
+
+    const handleTabChange = (_, newValue) => {
+        setActiveTab(newValue);
+        if (newValue === 1) {
+            setChangePasswordToggle(false);
+            setOldPassword("");
+            setNewPassword("");
+            setConfirmNewPassword("");
+        }
+    };
+
+    const handleBusinessSubmit = async () => {
+        issetloading(true);
+        if (!businessName?.trim()) {
+            issetloading(false);
+            showMessage("Business name is required", "error");
+            return;
+        }
+        const userId = getUserId();
+        if (!userId) {
+            issetloading(false);
+            showMessage("Unable to determine user. Please sign in again.", "error");
+            return;
+        }
+        const payload = {
+            user_id: userId,
+            business_name: businessName.trim(),
+            business_alias: businessAlias.trim(),
+            business_email: businessEmail.trim(),
+            business_phone: businessPhone.trim(),
+            business_tax_id: businessTaxId.trim(),
+        };
+        try {
+            const request = new HttpRequests();
+            let response;
+            if (businessId) {
+                response = await request.put(URLS.businessInformation.update, {
+                    id: businessId,
+                    ...payload,
+                });
+            } else {
+                response = await request.post(URLS.businessInformation.store, payload);
+            }
+            if (response?.status === 200) {
+                const biz = response.data?.business ?? response.data;
+                if (biz) {
+                    applyBusinessData(biz);
+                }
+                showMessage("Business information saved successfully!", "success");
+            }
+        } catch (error) {
+            console.error("Error saving business information:", error);
+            showMessage(
+                error?.error || "An error occurred while saving business information.",
+                "error"
+            );
+        } finally {
+            issetloading(false);
+        }
+    };
     return (
       <Box
         sx={{
@@ -253,14 +354,29 @@ const Settings = () => {
           <Box
             sx={{
               display: "flex",
+              flexDirection: "column",
+              width: "100%",
               justifyContent: "left",
-              alignItems: "center",
               height: { xs: "auto", sm: "50vh" ,md: "50vh"},
               pt: { xs: 2, sm: 0 }
             }}
           >
+            <Tabs
+              value={activeTab}
+              onChange={handleTabChange}
+              sx={{
+                mb: 2,
+                borderBottom: 1,
+                borderColor: "divider",
+                "& .MuiTab-root": { textTransform: "none" },
+              }}
+            >
+              <Tab label="User Profile" />
+              <Tab label="Business Information" />
+            </Tabs>
             <Grid container spacing={2}>
               {/* Profile Picture Section */}
+              {activeTab === 0 && (
               <Grid item xs={12} sm={3}>
                 <Stack
                   direction={{ xs: "row", sm: "column" }}
@@ -316,8 +432,9 @@ const Settings = () => {
                   </Button>
                 </Stack>
               </Grid>
-              {/* Change Password Section */}
-              {changePasswordToggle ? (
+              )}
+              {/* Profile / Password / Business Section */}
+              {activeTab === 0 && changePasswordToggle ? (
                 <Grid item xs={12} sm={9}>
                   <Typography variant="h5" gutterBottom>
                     Change Password
@@ -355,8 +472,7 @@ const Settings = () => {
                     Save
                   </Button>
                 </Grid>
-              ) : (
-                //  Form Section
+              ) : activeTab === 0 ? (
                 <Grid item xs={12} sm={9}>
                   <Typography variant="h5" gutterBottom>
                     Edit Profile
@@ -427,6 +543,57 @@ const Settings = () => {
                   <Button
                     variant="contained"
                     onClick={handleSubmit}
+                    sx={{ marginTop: 2, backgroundColor: "#0a475e" }}
+                  >
+                    Save
+                  </Button>
+                </Grid>
+              ) : (
+                <Grid item xs={12}>
+                  <Typography variant="h5" gutterBottom>
+                    Business Information
+                  </Typography>
+                  <TextField
+                    label="Business Name"
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    fullWidth
+                    margin="normal"
+                    required
+                  />
+                  <TextField
+                    label="Business Alias"
+                    value={businessAlias}
+                    onChange={(e) => setBusinessAlias(e.target.value)}
+                    fullWidth
+                    margin="normal"
+                  />
+                  <TextField
+                    label="Business Email"
+                    type="email"
+                    value={businessEmail}
+                    onChange={(e) => setBusinessEmail(e.target.value)}
+                    fullWidth
+                    margin="normal"
+                  />
+                  <TextField
+                    label="Business Phone"
+                    type="tel"
+                    value={businessPhone}
+                    onChange={(e) => setBusinessPhone(e.target.value)}
+                    fullWidth
+                    margin="normal"
+                  />
+                  <TextField
+                    label="Business Tax ID"
+                    value={businessTaxId}
+                    onChange={(e) => setBusinessTaxId(e.target.value)}
+                    fullWidth
+                    margin="normal"
+                  />
+                  <Button
+                    variant="contained"
+                    onClick={handleBusinessSubmit}
                     sx={{ marginTop: 2, backgroundColor: "#0a475e" }}
                   >
                     Save

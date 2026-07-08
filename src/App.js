@@ -53,8 +53,8 @@ function App() {
         <Routes>
           <Route element={<AuthLayout />}>
             <Route path="/forgot-password" element={< ForgotPassword />} />
+            <Route path="/" element={<IsLoggedIn><Login /></IsLoggedIn>} />
           </Route>
-          <Route path="/" element={<IsLoggedIn><Login /></IsLoggedIn>} />
           <Route path="/album/attendees/:albumId" element={<CommonPage  isAlbum={true}/> }/>
           <Route path="/album/photographer/:albumId" element={<CommonPage  isAlbum={true}/>}/>
           <Route path="/events/photographer/:eventId" element={<CommonPage />} />

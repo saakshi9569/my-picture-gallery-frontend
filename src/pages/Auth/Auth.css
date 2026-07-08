@@ -1,0 +1,44 @@
+/* Animation */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Input styles */
+.auth-input .MuiOutlinedInput-root {
+  background: #f9fafb;
+  color: #1a1a1a;
+}
+.auth-input .MuiOutlinedInput-root:hover {
+  background: #f1f5f9;
+}
+.auth-input .MuiOutlinedInput-root.Mui-focused {
+  background: #ffffff;
+}
+.auth-input .MuiOutlinedInput-notchedOutline {
+  border-color: rgba(0,0,0,0.2);
+}
+.auth-input .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline {
+  border-color: #0a475e;
+}
+.auth-input .MuiInputLabel-root {
+  color: rgba(0,0,0,0.5);
+}
+.auth-input .MuiInputLabel-root.Mui-focused {
+  color: #0a475e;
+}
+.auth-input input {
+  color: #1a1a1a;
+}
+.auth-input .MuiInputAdornment-root svg {
+  color: rgba(0,0,0,0.4);
+}
+
+/* Button */
+.submit-btn {
+  background: #0a475e !important;
+  color: #ffffff !important;
+}
+.submit-btn:hover {
+  background: #08384a !important;
+}

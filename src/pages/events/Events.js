@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useContext } from "react";
+import React, { useEffect, useState, useContext, useRef } from "react";
 import {
     Accordion, AccordionSummary, AccordionDetails, Typography, CardContent, Avatar,
     CircularProgress, Box, Button, Dialog, DialogTitle, DialogContent, TextField,
@@ -23,6 +23,9 @@ import HttpRequests from "../../utils/HttpRequests";
 import Loader from "../../components/Loader/loader";
 import { SnackbarContext } from "../../context/SnackbarProvider";
 import { useNavigate } from 'react-router-dom';
+
+const PRIVACY_MODE_TOOLTIP =
+    "Privacy mode will disable view all option for Attendees, though you can still disable it";
 
 const Events = () => {
     const navigate = useNavigate();
@@ -76,9 +79,22 @@ const Events = () => {
     const [enabled, setEnabled] = useState(false);
     const [createEventGlobalWatermark, setCreateEventGlobalWatermark] = useState(false);
     const [viewAllStatus, setViewAllStatus] = useState(false);
+    const [enablePhotobooth, toggleEnablePhotobooth] = useState(false);
+    const [privacyMode, setPrivacyMode] = useState(false);
+    const [showPrivacyModeTooltip, setShowPrivacyModeTooltip] = useState(false);
+    const privacyTooltipTimeoutRef = useRef(null);
+
+    const [userCurrrentSubscription, setUserCurrrentSubscription] = useState({});
 
     useEffect(() => {
         eventsList();
+        getUserCurrentSubscription();
+
+        return () => {
+            if (privacyTooltipTimeoutRef.current) {
+                clearTimeout(privacyTooltipTimeoutRef.current);
+            }
+        };
     }, []);
 
     useEffect(() => {
@@ -100,6 +116,40 @@ const Events = () => {
         setViewAllStatus(false);
     };
 
+    const dismissPrivacyModeTooltip = () => {
+        setShowPrivacyModeTooltip(false);
+        if (privacyTooltipTimeoutRef.current) {
+            clearTimeout(privacyTooltipTimeoutRef.current);
+            privacyTooltipTimeoutRef.current = null;
+        }
+    };
+
+    const handlePhotoboothChange = (checked) => {
+        toggleEnablePhotobooth(checked);
+        if (checked) {
+            setPrivacyMode(true);
+            setShowPrivacyModeTooltip(true);
+            if (privacyTooltipTimeoutRef.current) {
+                clearTimeout(privacyTooltipTimeoutRef.current);
+            }
+            privacyTooltipTimeoutRef.current = setTimeout(() => {
+                setShowPrivacyModeTooltip(false);
+                privacyTooltipTimeoutRef.current = null;
+            }, 3000);
+        } else {
+            dismissPrivacyModeTooltip();
+        }
+    };
+
+    const getUserCurrentSubscription = async () => {
+        const request = new HttpRequests();
+        const response = await request.get(URLS.checkSubscription);
+
+        if (response.success) {
+            setUserCurrrentSubscription(response.data);
+        }
+    }
+
     const clearAlbum = () => {
         setAlbumName('');
         setAttendeePassword('');
@@ -108,6 +158,9 @@ const Events = () => {
         setLimitError('');
         setShowAttendeePassword(false);
         setShowPhotographerPassword(false);
+        toggleEnablePhotobooth(false);
+        setPrivacyMode(false);
+        dismissPrivacyModeTooltip();
     };
 
     const eventsList = async () => {
@@ -195,7 +248,8 @@ const Events = () => {
                 eventId: eventId,
                 albumName: albumName,
                 album_attendees_password: attendeePassword,
-                album_photographer_password: photographerPassword
+                album_photographer_password: photographerPassword,
+                privacy_mode: privacyMode
             }
             const request = new HttpRequests();
             const response = await request.post(URLS.createAlbum, requestBody);
@@ -275,6 +329,8 @@ const Events = () => {
             setAlbumName(selectedAlbum.album_name);
             setupdateAttendeePassword(selectedAlbum.album_attendees_password);
             setupdatePhotographerPassword(selectedAlbum.album_photographer_password);
+            toggleEnablePhotobooth(selectedAlbum.is_photobooth_album);
+            setPrivacyMode(!!selectedAlbum.privacy_mode);
             setAlbumModal(true);
         }
     };
@@ -292,6 +348,8 @@ const Events = () => {
                 albumName: albumName,
                 album_attendees_password: updateAttendeePassword,
                 album_photographer_password: updatePhotographerPassword,
+                is_photobooth_album: enablePhotobooth,
+                privacy_mode: privacyMode
             }
             const request = new HttpRequests();
             const response = await request.put(URLS.modifyAlbum, modifyBody);
@@ -301,6 +359,9 @@ const Events = () => {
                 setShowAttendeePassword(false);
                 setShowPhotographerPassword(false);
                 setAlbumModal(false);
+                toggleEnablePhotobooth(false);
+                setPrivacyMode(false);
+                dismissPrivacyModeTooltip();
                 showMessage(response.message, "success");
             } else {
                 console.error("Something went wrong:", response);
@@ -489,6 +550,9 @@ const Events = () => {
         setAlbumModal(false);
         setShowAttendeePassword(false);
         setShowPhotographerPassword(false);
+        toggleEnablePhotobooth(false);
+        setPrivacyMode(false);
+        dismissPrivacyModeTooltip();
         setErrors(null);
     };
 
@@ -519,7 +583,10 @@ const Events = () => {
         setShowPhotographerPassword(false);    
         setAlbumName("");                       
         setAttendeePassword("");                
-        setPhotographerPassword("");                      
+        setPhotographerPassword("");
+        toggleEnablePhotobooth(false);
+        setPrivacyMode(false);
+        dismissPrivacyModeTooltip();
     };
 
     const getEventStatus = (dateStr) => {
@@ -542,208 +609,396 @@ const Events = () => {
     };
 
     return (
-
-        <Box sx={{
-            px: { xs: 2, sm: 3, md: 4 },
-            py: { xs: 2, sm: 3 },
-            maxWidth: "100%",
-            width: { xs: "100%", sm: "90%", md: "900px" },
-            margin: "0 auto",
-        }}>
+        <>
             {isloading && (
                 <Loader />
             )}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <Typography variant="h4" gutterBottom>
-                    Events
-                </Typography>
-                <Button
-                    variant="contained"
-                    startIcon={<AddIcon />}
-                    onClick={() => { clearEvent(); setOpen(true) }}
-                    sx={{ backgroundColor: "#0a475e" }}
-                >
-                    Add Event
-                </Button>
-            </div>
 
-            {loading && (
-                <Box display="flex" justifyContent="center" alignItems="center" height="50vh">
-                    <CircularProgress />
-                </Box>
-            )}
+            <Box sx={{
+                px: { xs: 2, sm: 3, md: 4 },
+                py: { xs: 2, sm: 3 },
+                maxWidth: "100%",
+                width: { xs: "100%", sm: "90%", md: "900px" },
+                margin: "0 auto",
+            }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <Typography variant="h4" gutterBottom>
+                        Events
+                    </Typography>
+                    <Button
+                        variant="contained"
+                        startIcon={<AddIcon />}
+                        onClick={() => { clearEvent(); setOpen(true) }}
+                        sx={{ backgroundColor: "#0a475e" }}
+                    >
+                        Add Event
+                    </Button>
+                </div>
 
-            {error && (
-                <Typography color="error" textAlign="center">{error}</Typography>
-            )}
+                {loading && (
+                    <Box display="flex" justifyContent="center" alignItems="center" height="50vh">
+                        <CircularProgress />
+                    </Box>
+                )}
 
-            {!loading && !error && events.length > 0 &&
-                (events.map((event) => {
-                    const isExpired = !event.id;
-                    const accordionContent = (
-                        <Accordion
-                            expanded={!isExpired && expandedEventId === event.id}
-                            onChange={(e, isExpanded) => {
-                                if (!isExpired) {
-                                    setExpandedEventId(isExpanded ? event.id : false);
-                                    getAlbumList(event.id);
-                                }
-                            }}
-                            sx={{
-                                backgroundColor: 'white',
-                                color: isExpired ? 'text.disabled' : 'inherit',
-                                cursor: isExpired ? 'not-allowed' : 'pointer',
-                            }}
-                        >
-                            <AccordionSummary expandIcon={<ExpandMoreIcon />} >
-                                <IconButton onClick={() => handleAvatarClick(event.id)} disabled={isExpired} sx={{ p: 0, '&:hover': { backgroundColor: 'transparent' } }}>
-                                    <Avatar sx={{ bgcolor: isExpired ? 'grey.400' : '#0a475e', marginRight: 2 }}>
-                                        <VisibilityIcon fontSize="small" />
-                                    </Avatar>
-                                </IconButton>
-                                <Typography  disabled={isExpired} variant="h6">{event.event_name}</Typography>
-                                <Box sx={{ display: "flex", alignItems: "center", ml: "auto", gap: 1 }}>
-                                    <div onClick={(e) => { e.stopPropagation(); !isExpired && handleQrCodeClick(event.id, event.event_name); }} style={{ cursor: "pointer" }}>
-                                        <QrCodeIcon color={isExpired ? "disabled" : "action"} />
-                                    </div>
-                                    <div onClick={(e) => { e.stopPropagation(); !isExpired && handleQrCodeClickUpload(event.id, event.event_name); }} style={{ cursor: "pointer" }}>
-                                        <QrCode2Icon sx={{ color: isExpired ? 'grey' : '#0a475e' }} />
-                                    </div>
-                                    <div onClick={(e) => { e.stopPropagation(); !isExpired && handleModifyClick(event.id); }} style={{ cursor: "pointer" }}>
-                                        <EditIcon sx={{ color: isExpired ? "disabled" : '#0a475e' }} />
-                                    </div>
-                                    <div onClick={(e) => { e.stopPropagation(); !isExpired && handleDeleteClick(event.id); }} style={{ cursor: "pointer" }}>
-                                        <DeleteIcon color={isExpired ? "disabled" : "error"} />
-                                    </div>
-                                </Box>
+                {error && (
+                    <Typography color="error" textAlign="center">{error}</Typography>
+                )}
 
-                            </AccordionSummary>
-                            <AccordionDetails>
-                                <CardContent>
-                                    <Box display="flex" justifyContent="space-between" alignItems="center">
-                                        {/* Left Side: Event Details */}
-                                        <Box>
-                                            <Typography variant="body1">
-                                                <strong>Date:</strong> {event.event_date.split("T")[0]}
-                                            </Typography>
-                                            <Typography variant="body2">
-                                                <strong>Status:</strong> {getEventStatus(event.event_date)}
-                                            </Typography>
+                {!loading && !error && events.length > 0 &&
+                    (events.map((event) => {
+                        const isExpired = !event.id;
+                        const accordionContent = (
+                            <Accordion
+                                expanded={!isExpired && expandedEventId === event.id}
+                                onChange={(e, isExpanded) => {
+                                    if (!isExpired) {
+                                        setExpandedEventId(isExpanded ? event.id : false);
+                                        getAlbumList(event.id);
+                                    }
+                                }}
+                                sx={{
+                                    backgroundColor: 'white',
+                                    color: isExpired ? 'text.disabled' : 'inherit',
+                                    cursor: isExpired ? 'not-allowed' : 'pointer',
+                                }}
+                            >
+                                <AccordionSummary expandIcon={<ExpandMoreIcon />} >
+                                    <IconButton onClick={() => handleAvatarClick(event.id)} disabled={isExpired} sx={{ p: 0, '&:hover': { backgroundColor: 'transparent' } }}>
+                                        <Avatar sx={{ bgcolor: isExpired ? 'grey.400' : '#0a475e', marginRight: 2 }}>
+                                            <VisibilityIcon fontSize="small" />
+                                        </Avatar>
+                                    </IconButton>
+                                    <Typography  disabled={isExpired} variant="h6">{event.event_name}</Typography>
+                                    <Box sx={{ display: "flex", alignItems: "center", ml: "auto", gap: 1 }}>
+                                        <div onClick={(e) => { e.stopPropagation(); !isExpired && handleQrCodeClick(event.id, event.event_name); }} style={{ cursor: "pointer" }}>
+                                            <QrCodeIcon color={isExpired ? "disabled" : "action"} />
+                                        </div>
+                                        <div onClick={(e) => { e.stopPropagation(); !isExpired && handleQrCodeClickUpload(event.id, event.event_name); }} style={{ cursor: "pointer" }}>
+                                            <QrCode2Icon sx={{ color: isExpired ? 'grey' : '#0a475e' }} />
+                                        </div>
+                                        <div onClick={(e) => { e.stopPropagation(); !isExpired && handleModifyClick(event.id); }} style={{ cursor: "pointer" }}>
+                                            <EditIcon sx={{ color: isExpired ? "disabled" : '#0a475e' }} />
+                                        </div>
+                                        <div onClick={(e) => { e.stopPropagation(); !isExpired && handleDeleteClick(event.id); }} style={{ cursor: "pointer" }}>
+                                            <DeleteIcon color={isExpired ? "disabled" : "error"} />
+                                        </div>
+                                    </Box>
+
+                                </AccordionSummary>
+                                <AccordionDetails>
+                                    <CardContent>
+                                        <Box display="flex" justifyContent="space-between" alignItems="center">
+                                            {/* Left Side: Event Details */}
+                                            <Box>
+                                                <Typography variant="body1">
+                                                    <strong>Date:</strong> {event.event_date.split("T")[0]}
+                                                </Typography>
+                                                <Typography variant="body2">
+                                                    <strong>Status:</strong> {getEventStatus(event.event_date)}
+                                                </Typography>
+                                            </Box>
+
+                                            {/* Right Side: Add Album Button */}
+                                            <Button
+                                                variant="contained"
+                                                startIcon={<AddIcon />}
+                                                onClick={() => { clearAlbum(); setOpenAlbum(true); seteventId(event.id) }}
+                                                sx={{ backgroundColor: "#0a475e" }}
+                                            >
+                                                Add Album
+                                            </Button>
+                                        </Box>
+                                        {/* Album List in Folder Style */}
+                                        <Box mt={2}>
+                                            <Typography variant="h6">Albums</Typography>
+                                            {albumsByEventId[event.id]?.length > 0 ? (
+                                                <Grid container spacing={2} mt={1}>
+                                                    {albumsByEventId[event.id].map((album) => (
+                                                        <Button
+                                                            key={album.id}
+                                                            variant="outlined"
+                                                            style={{ padding: '5px 10px', margin: '5px 5px', display: 'flex', alignItems: 'center', gap: '8px', color: "#0a475e" }}
+                                                        >
+
+                                                            <IconButton onClick={() => handleAlbumClick(album.album_id)} style={{ padding: 0 }}>
+                                                                <PhotoAlbumIcon sx={{ fontSize: 20, color: "#0a475e" }} />
+                                                            </IconButton>
+
+                                                            <Typography onClick={() => handleAlbumClick(album.album_id)} variant="body2" sx={{ mt: 0, color: "#0a475e" }}>
+                                                                {album.album_name}
+                                                            </Typography>
+
+                                                            <Box
+                                                                sx={{
+                                                                    width: 22,
+                                                                    height: 22,
+                                                                    borderRadius: '50%',
+                                                                    backgroundColor: '#0a475e',
+                                                                    color: 'white',
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'center',
+                                                                    fontWeight: 'bold',
+                                                                    fontSize: 10,
+                                                                }}
+                                                            >
+                                                                {album.image_count ?? 0}
+                                                            </Box>
+
+                                                            <Box>
+                                                                <IconButton onClick={(e) => { e.stopPropagation(); handleQrCodeForAlbum(album.album_id, "attendees", album.album_name); }} sx={{ padding: '2px' }}>
+                                                                    <QrCodeIcon color="action" />
+                                                                </IconButton>
+
+                                                                <IconButton onClick={(e) => { e.stopPropagation(); handleQrCodeForAlbum(album.album_id, "photographer", album.album_name); }} sx={{ padding: '2px' }}>
+                                                                    <QrCode2Icon sx={{ color: "#0a475e" }} />
+                                                                </IconButton>
+
+                                                                <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleEditClick(album.album_id); }} sx={{ padding: '3px' }}>
+                                                                    <EditIcon sx={{ color: "#0a475e" }} fontSize="small" />
+                                                                </IconButton>
+
+                                                                <IconButton
+                                                                    color="error"
+                                                                    size="small"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setAlbumToDelete({ ...album, eventId: event.id });
+                                                                        setOpenModal(true);
+                                                                    }}
+                                                                    sx={{ padding: '3px' }}
+                                                                >
+                                                                    <DeleteIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </Box>
+
+                                                        </Button>
+                                                    ))}
+                                                </Grid>
+                                            ) : (
+                                                <Typography variant="body2" color="textSecondary">
+                                                    No albums available.
+                                                </Typography>
+                                            )}
                                         </Box>
 
-                                        {/* Right Side: Add Album Button */}
-                                        <Button
-                                            variant="contained"
-                                            startIcon={<AddIcon />}
-                                            onClick={() => { clearAlbum(); setOpenAlbum(true); seteventId(event.id) }}
-                                            sx={{ backgroundColor: "#0a475e" }}
-                                        >
-                                            Add Album
-                                        </Button>
+                                    </CardContent>
+                                </AccordionDetails>
+                            </Accordion>
+                        );
+                        return isExpired ? (
+                            <Tooltip key={`tooltip-${event.event_name}`} title="This event is expired" arrow>
+                                <Box>{accordionContent}</Box>
+                            </Tooltip>
+                        ) : (
+                            accordionContent
+                        );
+                    }))
+                }
+                {!loading && !error && events.length === 0 && (
+                    <Typography textAlign="center">No events found</Typography>
+                )}
+
+                {/* Modal for Adding Event */}
+                <Dialog open={open} onClose={() => setOpen(false)}>
+                    <DialogTitle>Add Event</DialogTitle>
+                    <DialogContent>
+                        <>
+                            <TextField
+                                label="Event Name"
+                                fullWidth
+                                margin="dense"
+                                value={eventName}
+                                onChange={(e) => setEventName(e.target.value)}
+                                required
+                            />
+                            <TextField
+                                label="Event Date"
+                                type="date"
+                                fullWidth
+                                margin="dense"
+                                InputLabelProps={{ shrink: true }}
+                                value={eventDate}
+                                onChange={(e) => setEventDate(e.target.value)}
+                                required
+                            />
+                            <TextField
+                                label="Photographer Password"
+                                fullWidth
+                                margin="dense"
+                                type={showPhotographerPassword ? 'text' : 'password'}
+                                value={photographerPassword}
+                                onChange={(e) => setPhotographerPassword(e.target.value)}
+                                required
+                                InputProps={{
+                                    endAdornment: (
+                                        <InputAdornment position="end">
+                                            <IconButton onClick={() => setShowPhotographerPassword((prev) => !prev)} edge="end">
+                                                {showPhotographerPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                            </IconButton>
+                                        </InputAdornment>
+                                    ),
+                                }}
+                            />
+                            <TextField
+                                label="Attendee Password"
+                                fullWidth
+                                margin="dense"
+                                type={showAttendeePassword ? 'text' : 'password'}
+                                value={attendeePassword}
+                                onChange={(e) => setAttendeePassword(e.target.value)}
+                                required
+                                InputProps={{
+                                    endAdornment: (
+                                        <InputAdornment position="end">
+                                            <IconButton onClick={() => setShowAttendeePassword((prev) => !prev)} edge="end">
+                                                {showAttendeePassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                            </IconButton>
+                                        </InputAdornment>
+                                    ),
+                                }}
+                            />
+                            <Box display="flex" alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" width="100%"  flexDirection={{ xs: "column", sm: "row" }}>
+                                <Box display="flex" alignItems="center" gap={1}>
+                                    <Typography variant="body2"><strong>Watermark Status</strong></Typography>
+                                    <Switch
+                                        checked={enabled}
+                                        onChange={(e) => setEnabled(e.target.checked)}
+                                    />
+                                </Box>
+                                <Box display="flex" alignItems="center" gap={1}>
+                                    <Typography variant="body2"><strong>Guest Privacy</strong></Typography>
+                                    <Switch
+                                        checked={viewAllStatus}
+                                        onChange={(e) => setViewAllStatus(e.target.checked)}
+                                    />
+                                </Box>
+                            </Box>
+                        </>
+                    </DialogContent>
+                    {errors && (
+                        <p style={{ color: 'red', marginTop: 0, marginBottom: '10px', textAlign: 'center' }}>
+                            {errors}
+                        </p>
+                    )}
+                    <DialogActions>
+                        <Button onClick={handleCancelCreateEventModal} color="error" disabled={isloading} variant="outlined">
+                            Cancel
+                        </Button>
+                        <Button onClick={createEvents} sx={{ backgroundColor: "#0a475e" }} variant="contained" disabled={isloading}>
+                            Add
+                        </Button>
+                    </DialogActions>
+                </Dialog>
+
+                {/* <DialogContent > //apply dividers line on above and down */}
+                {/* Modal for Updating Album */}
+                <Dialog open={openAlbumModal} onClose={() => setAlbumModal(false)} >
+                    <DialogTitle>Modify Album </DialogTitle>
+                    <DialogContent >
+                        <TextField
+                            label="Album Name"
+                            fullWidth
+                            margin="dense"
+                            value={albumName}
+                            onChange={(e) => setAlbumName(e.target.value)}
+                            required
+                        />
+                        <TextField
+                            label="Photographer Password"
+                            fullWidth
+                            margin="dense"
+                            type={showPhotographerPassword ? 'text' : 'password'}
+                            value={updatePhotographerPassword}
+                            onChange={(e) => setupdatePhotographerPassword(e.target.value)}
+                            required
+                            InputProps={{
+                                endAdornment: (
+                                    <InputAdornment position="end">
+                                        <IconButton onClick={() => setShowPhotographerPassword(prev => !prev)} edge="end">
+                                            {showPhotographerPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                        </IconButton>
+                                    </InputAdornment>
+                                )
+                            }}
+                        />
+
+                        <TextField
+                            label="Attendee Password"
+                            fullWidth
+                            margin="dense"
+                            type={showAttendeePassword ? 'text' : 'password'}
+                            value={updateAttendeePassword}
+                            onChange={(e) => setupdateAttendeePassword(e.target.value)}
+                            required
+                            InputProps={{
+                                endAdornment: (
+                                    <InputAdornment position="end">
+                                        <IconButton onClick={() => setShowAttendeePassword(prev => !prev)} edge="end">
+                                            {showAttendeePassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                        </IconButton>
+                                    </InputAdornment>
+                                )
+                            }}
+                        />
+
+                        <Box display="flex" alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" width="100%" flexDirection={{ xs: "column", sm: "row" }} gap={2}>
+                            {userCurrrentSubscription?.subscriptionDetails?.enable_photobooth_slots && (
+                                <>
+                                    <Box display="flex" alignItems="center" gap={1}>
+                                        <Typography variant="body2"><strong>Enable Photobooth</strong></Typography>
+                                        <Switch
+                                            checked={enablePhotobooth}
+                                            onChange={(e) => handlePhotoboothChange(e.target.checked)}
+                                        />
                                     </Box>
-                                    {/* Album List in Folder Style */}
-                                    <Box mt={2}>
-                                        <Typography variant="h6">Albums</Typography>
-                                        {albumsByEventId[event.id]?.length > 0 ? (
-                                            <Grid container spacing={2} mt={1}>
-                                                {albumsByEventId[event.id].map((album) => (
-                                                    <Button
-                                                        key={album.id}
-                                                        variant="outlined"
-                                                        style={{ padding: '5px 10px', margin: '5px 5px', display: 'flex', alignItems: 'center', gap: '8px', color: "#0a475e" }}
-                                                    >
+                                    <Tooltip
+                                        title={PRIVACY_MODE_TOOLTIP}
+                                        open={showPrivacyModeTooltip}
+                                        arrow
+                                        placement="top"
+                                        disableHoverListener
+                                        disableFocusListener
+                                        disableTouchListener
+                                    >
+                                        <Box display="flex" alignItems="center" gap={1}>
+                                            <Typography variant="body2"><strong>Privacy Mode</strong></Typography>
+                                            <Switch
+                                                checked={privacyMode}
+                                                onChange={(e) => setPrivacyMode(e.target.checked)}
+                                            />
+                                        </Box>
+                                    </Tooltip>
+                                </>
+                            )}
+                        </Box>
+                </DialogContent>
+                {errors && (
+                    <p style={{ color: 'red', marginTop: 0, marginBottom: '10px', textAlign: 'center' }}>
+                        {errors}
+                    </p>
+                )}
+                <DialogActions>
+                    <Button onClick={handleCancelAlbumModal} color="error" variant="outlined">
+                            Cancel
+                        </Button>
+                        <Button onClick={modifyAlbumAPI} sx={{ backgroundColor: "#0a475e" }} variant="contained">
+                            Modify
+                        </Button>
+                    </DialogActions>
+                </Dialog>
 
-                                                        <IconButton onClick={() => handleAlbumClick(album.album_id)} style={{ padding: 0 }}>
-                                                            <PhotoAlbumIcon sx={{ fontSize: 20, color: "#0a475e" }} />
-                                                        </IconButton>
-
-                                                        <Typography onClick={() => handleAlbumClick(album.album_id)} variant="body2" sx={{ mt: 0, color: "#0a475e" }}>
-                                                            {album.album_name}
-                                                        </Typography>
-
-                                                        <Box
-                                                            sx={{
-                                                                width: 22,
-                                                                height: 22,
-                                                                borderRadius: '50%',
-                                                                backgroundColor: '#0a475e',
-                                                                color: 'white',
-                                                                display: 'flex',
-                                                                alignItems: 'center',
-                                                                justifyContent: 'center',
-                                                                fontWeight: 'bold',
-                                                                fontSize: 10,
-                                                            }}
-                                                        >
-                                                            {album.image_count ?? 0}
-                                                        </Box>
-
-                                                        <Box>
-                                                            <IconButton onClick={(e) => { e.stopPropagation(); handleQrCodeForAlbum(album.album_id, "attendees", album.album_name); }} sx={{ padding: '2px' }}>
-                                                                <QrCodeIcon color="action" />
-                                                            </IconButton>
-
-                                                            <IconButton onClick={(e) => { e.stopPropagation(); handleQrCodeForAlbum(album.album_id, "photographer", album.album_name); }} sx={{ padding: '2px' }}>
-                                                                <QrCode2Icon sx={{ color: "#0a475e" }} />
-                                                            </IconButton>
-
-                                                            <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleEditClick(album.album_id); }} sx={{ padding: '3px' }}>
-                                                                <EditIcon sx={{ color: "#0a475e" }} fontSize="small" />
-                                                            </IconButton>
-
-                                                            <IconButton
-                                                                color="error"
-                                                                size="small"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setAlbumToDelete({ ...album, eventId: event.id });
-                                                                    setOpenModal(true);
-                                                                }}
-                                                                sx={{ padding: '3px' }}
-                                                            >
-                                                                <DeleteIcon fontSize="small" />
-                                                            </IconButton>
-                                                        </Box>
-
-                                                    </Button>
-                                                ))}
-                                            </Grid>
-                                        ) : (
-                                            <Typography variant="body2" color="textSecondary">
-                                                No albums available.
-                                            </Typography>
-                                        )}
-                                    </Box>
-
-                                </CardContent>
-                            </AccordionDetails>
-                        </Accordion>
-                    );
-                    return isExpired ? (
-                        <Tooltip key={`tooltip-${event.event_name}`} title="This event is expired" arrow>
-                            <Box>{accordionContent}</Box>
-                        </Tooltip>
-                    ) : (
-                        accordionContent
-                    );
-                }))
-            }
-            {!loading && !error && events.length === 0 && (
-                <Typography textAlign="center">No events found</Typography>
-            )}
-
-            {/* Modal for Adding Event */}
-            <Dialog open={open} onClose={() => setOpen(false)}>
-                <DialogTitle>Add Event</DialogTitle>
-                <DialogContent>
-                    <>
+                {/* Modal for Updating Event */}
+                <Dialog open={update} onClose={() => setUpdate(false)}>
+                    <DialogTitle>Modify Event</DialogTitle>
+                    <DialogContent>
                         <TextField
                             label="Event Name"
                             fullWidth
                             margin="dense"
-                            value={eventName}
-                            onChange={(e) => setEventName(e.target.value)}
-                            required
+                            value={eventNameUpdate}
+                            onChange={(e) => setEventNameUpdate(e.target.value)}
                         />
                         <TextField
                             label="Event Date"
@@ -751,8 +1006,375 @@ const Events = () => {
                             fullWidth
                             margin="dense"
                             InputLabelProps={{ shrink: true }}
-                            value={eventDate}
-                            onChange={(e) => setEventDate(e.target.value)}
+                            value={eventDateUpdate}
+                            onChange={(e) => setEventDateUpdate(e.target.value)}
+                        />
+                        <TextField
+                            label="Photographer Password"
+                            fullWidth
+                            margin="dense"
+                            type={showPhotographerPassword ? 'text' : 'password'}
+                            value={updatePhotographerPassword}
+                            onChange={(e) => setupdatePhotographerPassword(e.target.value)}
+                            required
+                            InputProps={{
+                                endAdornment: (
+                                    <InputAdornment position="end">
+                                        <IconButton onClick={() => setShowPhotographerPassword((prev) => !prev)} edge="end">
+                                            {showPhotographerPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                        </IconButton>
+                                    </InputAdornment>
+                                ),
+                            }}
+                        />
+                        <TextField
+                            label="Attendee Password"
+                            fullWidth
+                            margin="dense"
+                            type={showAttendeePassword ? 'text' : 'password'}
+                            value={updateAttendeePassword}
+                            onChange={(e) => setupdateAttendeePassword(e.target.value)}
+                            required
+                            InputProps={{
+                                endAdornment: (
+                                    <InputAdornment position="end">
+                                        <IconButton onClick={() => setShowAttendeePassword((prev) => !prev)} edge="end">
+                                            {showAttendeePassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                        </IconButton>
+                                    </InputAdornment>
+                                ),
+                            }}
+                        />
+                        <Box display="flex" alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" width="100%" flexDirection={{ xs: "column", sm: "row" }}>
+                            <Box display="flex" alignItems="center" gap={1}>
+                                <Typography variant="body2"><strong>Watermark Status</strong></Typography>
+                                <Switch
+                                    checked={enabled}
+                                    onChange={(e) => setEnabled(e.target.checked)}
+                                />
+                            </Box>
+                            <Box display="flex" alignItems="center" gap={1}>
+                                <Typography variant="body2"><strong>Guest Privacy</strong></Typography>
+                                <Switch
+                                    checked={viewAllStatus}
+                                    onChange={(e) => setViewAllStatus(e.target.checked)}
+                                />
+                            </Box>
+                        </Box>
+                    </DialogContent>
+                    {errors && (
+                        <p style={{ color: 'red', marginTop: 0, marginBottom: '10px', textAlign: 'center' }}>
+                            {errors}
+                        </p>
+                    )}
+                    <DialogActions>
+                        <Button onClick={handleCancelEventModal} color="error" variant="outlined" >Cancel</Button>
+                        <Button onClick={handleConfirmUpdate} sx={{ backgroundColor: "#0a475e" }} variant="contained">Modify</Button>
+                    </DialogActions>
+                </Dialog>
+
+                <Dialog open={limitErrorModal} onClose={() => setlimitErrorModal(false)}>
+                    {/* <DialogTitle>Limit</DialogTitle> */}
+                    <DialogContent>
+                        <Typography>{limitError ? limitError : null}</Typography>
+                    </DialogContent>
+                    <DialogActions>
+                        <Button onClick={() => setlimitErrorModal(false)} sx={{ backgroundColor: "#0a475e" }} variant="contained">ok</Button>
+                    </DialogActions>
+                </Dialog>
+
+                {/* Confirmation of delete events */}
+                <Dialog open={openDialog} onClose={() => setOpenDialog(false)}>
+                    <DialogTitle>Confirm Delete</DialogTitle>
+                    <DialogContent>
+                        <Typography>Are you sure you want to delete this event?</Typography>
+                    </DialogContent>
+                    <DialogActions>
+                        <Button onClick={() => setOpenDialog(false)} color="error" variant="outlined" >
+                            Cancel
+                        </Button>
+                        <Button onClick={handleConfirmDelete} sx={{ color: '#fff' }} color="error" variant="contained">
+                            Delete
+                        </Button>
+                    </DialogActions>
+                </Dialog>
+
+                {/* Modal for Album Qr Code */}
+                <Modal open={qrModalOpen} onClose={() => setQrModalOpen(false)}>
+                    <Box
+                        sx={{
+                            position: "absolute",
+                            top: "50%",
+                            left: "50%",
+                            transform: "translate(-50%, -50%)",
+                            bgcolor: "white",
+                            boxShadow: 24,
+                            p: 4,
+                            borderRadius: 2,
+                            textAlign: "center"
+                        }}
+                    >
+                        <IconButton
+                            onClick={() => {
+                                setQrModalOpen(false);
+                                setName('');
+                            }}
+                            sx={{
+                                position: "absolute",
+                                top: 8,
+                                right: 8,
+                            }}
+                        >
+                            <CloseIcon />
+                        </IconButton>
+                        <h3>{qrCodeType === "attendees"
+                            ? <>QR Code for Attendees<br />(Album - {name})</>
+                            : <>QR Code for Photographer<br />(Album - {name})</>}
+                        </h3>
+
+                        {albumQrCodeUrl && (
+                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                <img
+                                    src={albumQrCodeUrl}
+                                    alt="QR Code"
+                                    style={{ width: "200px", height: "200px", marginBottom: "16px" }}
+                                />
+
+                                {/* Button Group */}
+                                <div style={{ display: "flex", gap: "10px" }}>
+                                    {/* Download Button */}
+                                    <button
+                                        onClick={() => {
+                                            const link = document.createElement("a");
+                                            link.href = albumQrCodeUrl;
+                                            link.download = "album_qrcode.png";
+                                            document.body.appendChild(link);
+                                            link.click();
+                                            document.body.removeChild(link);
+                                        }}
+                                        style={{
+                                            padding: "10px 20px",
+                                            backgroundColor: "#1976d2",
+                                            color: "white",
+                                            border: "none",
+                                            borderRadius: "5px",
+                                            cursor: "pointer"
+                                        }}
+                                    >
+                                        Download QR Code
+                                    </button>
+
+                                    {/* Copy URL Button */}
+                                    <button
+                                        onClick={() => {
+                                            const copyUrl = `${URLS.albumQrCodeUrl}`.replace('#userType#', qrCodeType).replace('#albumId#', qrAlbumId);
+                                            // const copyUrl = `${window.location.origin}/album/${qrCodeType}/${qrAlbumId}`;
+                                            navigator.clipboard.writeText(copyUrl).then(() => {
+                                                setSnackbarMessage("URL copied to clipboard!");
+                                                setSnackbarOpen(true);
+                                            }).catch(() => {
+                                                setSnackbarMessage("Failed to copy URL.");
+                                                setSnackbarOpen(true);
+                                            });
+                                        }}
+                                        style={{
+                                            padding: "10px 20px",
+                                            backgroundColor: "#43a047", // Green
+                                            color: "white",
+                                            border: "none",
+                                            borderRadius: "5px",
+                                            cursor: "pointer"
+                                        }}
+                                    >
+                                        Copy URL
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </Box>
+                </Modal>
+
+                {/* Modal for showing QR Code */}
+                <Modal open={openQr} onClose={() => setOpenQr(false)}>
+                    <Box
+                        sx={{
+                            position: "absolute",
+                            top: "50%",
+                            left: "50%",
+                            transform: "translate(-50%, -50%)",
+                            bgcolor: "white",
+                            boxShadow: 24,
+                            p: 4,
+                            borderRadius: 2,
+                            textAlign: "center"
+                        }}
+                    >
+                        <IconButton
+                            onClick={() => { setOpenQr(false); setName(''); }}
+                            sx={{
+                                position: "absolute",
+                                top: 8,
+                                right: 8,
+                            }}
+                        >
+                            <CloseIcon />
+                        </IconButton>
+                        <h3> QR Code for Attendees <br />(Event - {name} )</h3>
+
+                        {qrcodeUrl && (
+                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                <img
+                                    src={qrcodeUrl}
+                                    alt="QR Code"
+                                    style={{ width: "200px", height: "200px", marginBottom: "16px" }}
+                                />
+
+                                {/* Button Group */}
+                                <div style={{ display: "flex", gap: "10px" }}>
+                                    {/* Download Button */}
+                                    <button
+                                        onClick={() => {
+                                            const link = document.createElement("a");
+                                            link.href = qrcodeUrl;
+                                            link.download = "event_qrcode.png";
+                                            document.body.appendChild(link);
+                                            link.click();
+                                            document.body.removeChild(link);
+                                        }}
+                                        style={{
+                                            padding: "10px 20px",
+                                            backgroundColor: "#1976d2",
+                                            color: "white",
+                                            border: "none",
+                                            borderRadius: "5px",
+                                            cursor: "pointer"
+                                        }}
+                                    >
+                                        Download QR Code
+                                    </button>
+
+                                    {/* Copy URL Button */}
+                                    <button
+                                        onClick={() => {
+                                            const customUrl = `${URLS.attendeesUrl}`.replace('#eventId#', qrEventId);
+                                            navigator.clipboard.writeText(customUrl).then(() => {
+                                                setSnackbarMessage("URL copied to clipboard!");
+                                                setSnackbarOpen(true);
+                                            }).catch(() => {
+                                                setSnackbarMessage("Failed to copy URL.");
+                                                setSnackbarOpen(true);
+                                            });
+                                        }}
+                                        style={{
+                                            padding: "10px 20px",
+                                            backgroundColor: "#43a047", // Green
+                                            color: "white",
+                                            border: "none",
+                                            borderRadius: "5px",
+                                            cursor: "pointer"
+                                        }}
+                                    >
+                                        Copy URL
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </Box>
+                </Modal>
+
+                {/* Modal for upload and showing QR Code */}
+                <Modal open={openQrModal} onClose={() => setOpenQrModal(false)}>
+                    <Box
+                        sx={{
+                            minWidth: 300,
+                            position: "absolute",
+                            top: "50%",
+                            left: "50%",
+                            transform: "translate(-50%, -50%)",
+                            bgcolor: "white",
+                            boxShadow: 24,
+                            p: 4,
+                            borderRadius: 2,
+                            textAlign: "center",
+                        }}
+                    >
+                        <IconButton
+                            onClick={() => { setOpenQrModal(false); setName(''); }}
+                            sx={{
+                                position: "absolute",
+                                top: 8,
+                                right: 8,
+                            }}
+                        >
+                            <CloseIcon />
+                        </IconButton>
+                        <h3> QR Code for Photographers <br />(Event - {name})</h3>
+                        {qrCodeUpload && (
+                            <>
+                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                                    <img src={qrCodeUpload} alt="QR Code" style={{ width: "200px", height: "200px", marginBottom: "16px" }} />
+                                    <div style={{ display: "flex", gap: "10px" }}>
+                                        <button
+                                            onClick={() => {
+                                                const link = document.createElement("a");
+                                                link.href = qrCodeUpload;
+                                                link.download = "event_qrcode_Upload.png";
+                                                document.body.appendChild(link);
+                                                link.click();
+                                                document.body.removeChild(link);
+                                            }}
+                                            style={{
+                                                padding: "10px 20px",
+                                                backgroundColor: "#1976d2",
+                                                color: "white",
+                                                border: "none",
+                                                borderRadius: "5px",
+                                                cursor: "pointer"
+                                            }}
+                                        >
+                                            Download QR Code
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                const uploadUrl = `${URLS.photographerUrl}`.replace('#eventId#', qrEventUpload);
+                                                // const uploadUrl = `${window.location.origin}/events/Photographer/${qrEventUpload}`;
+                                                navigator.clipboard.writeText(uploadUrl).then(() => {
+                                                    setSnackbarMessage("URL copied to clipboard!");
+                                                    setSnackbarOpen(true);
+                                                })
+                                                    .catch(() => {
+                                                        setSnackbarMessage("Failed to copy URL.");
+                                                        setSnackbarOpen(true);
+                                                    });
+                                            }}
+                                            style={{
+                                                padding: "10px 20px",
+                                                backgroundColor: "#43a047", // Green
+                                                color: "white",
+                                                border: "none",
+                                                borderRadius: "5px",
+                                                cursor: "pointer"
+                                            }}
+                                        >
+                                            Copy URL
+                                        </button>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                    </Box>
+                </Modal>
+
+                {/* Modal for Adding Album */}
+                <Dialog open={openAlbum} onClose={() => setOpenAlbum(false)}>
+                    <DialogTitle style={{ textAlign: 'center' }}>Add Album</DialogTitle>
+                    <DialogContent>
+                        <TextField
+                            label="Album Name"
+                            fullWidth
+                            margin="dense"
+                            value={albumName}
+                            onChange={(e) => setAlbumName(e.target.value)}
                             required
                         />
                         <TextField
@@ -791,529 +1413,37 @@ const Events = () => {
                                 ),
                             }}
                         />
-                        <Box display="flex" alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" width="100%"  flexDirection={{ xs: "column", sm: "row" }}>
-                            <Box display="flex" alignItems="center" gap={1}>
-                                <Typography variant="body2"><strong>Watermark Status</strong></Typography>
-                                <Switch
-                                    checked={enabled}
-                                    onChange={(e) => setEnabled(e.target.checked)}
-                                />
-                            </Box>
-                            <Box display="flex" alignItems="center" gap={1}>
-                                <Typography variant="body2"><strong>Guest Privacy</strong></Typography>
-                                <Switch
-                                    checked={viewAllStatus}
-                                    onChange={(e) => setViewAllStatus(e.target.checked)}
-                                />
-                            </Box>
-                        </Box>
-                    </>
-                </DialogContent>
-                {errors && (
-                    <p style={{ color: 'red', marginTop: 0, marginBottom: '10px', textAlign: 'center' }}>
-                        {errors}
-                    </p>
-                )}
-                <DialogActions>
-                    <Button onClick={handleCancelCreateEventModal} color="error" disabled={isloading} variant="outlined">
-                        Cancel
-                    </Button>
-                    <Button onClick={createEvents} sx={{ backgroundColor: "#0a475e" }} variant="contained" disabled={isloading}>
-                        Add
-                    </Button>
-                </DialogActions>
-            </Dialog>
 
-            {/* <DialogContent > //apply dividers line on above and down */}
-            {/* Modal for Updating Album */}
-            <Dialog open={openAlbumModal} onClose={() => setAlbumModal(false)} >
-                <DialogTitle>Modify Album </DialogTitle>
-                <DialogContent >
-                    <TextField
-                        label="Album Name"
-                        fullWidth
-                        margin="dense"
-                        value={albumName}
-                        onChange={(e) => setAlbumName(e.target.value)}
-                        required
-                    />
-                    <TextField
-                        label="Photographer Password"
-                        fullWidth
-                        margin="dense"
-                        type={showPhotographerPassword ? 'text' : 'password'}
-                        value={updatePhotographerPassword}
-                        onChange={(e) => setupdatePhotographerPassword(e.target.value)}
-                        required
-                        InputProps={{
-                            endAdornment: (
-                                <InputAdornment position="end">
-                                    <IconButton onClick={() => setShowPhotographerPassword(prev => !prev)} edge="end">
-                                        {showPhotographerPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                                    </IconButton>
-                                </InputAdornment>
-                            )
-                        }}
-                    />
-
-                    <TextField
-                        label="Attendee Password"
-                        fullWidth
-                        margin="dense"
-                        type={showAttendeePassword ? 'text' : 'password'}
-                        value={updateAttendeePassword}
-                        onChange={(e) => setupdateAttendeePassword(e.target.value)}
-                        required
-                        InputProps={{
-                            endAdornment: (
-                                <InputAdornment position="end">
-                                    <IconButton onClick={() => setShowAttendeePassword(prev => !prev)} edge="end">
-                                        {showAttendeePassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                                    </IconButton>
-                                </InputAdornment>
-                            )
-                        }}
-                    />
-                </DialogContent>
-                {errors && (
-                    <p style={{ color: 'red', marginTop: 0, marginBottom: '10px', textAlign: 'center' }}>
-                        {errors}
-                    </p>
-                )}
-                <DialogActions>
-                    <Button onClick={handleCancelAlbumModal} color="error" variant="outlined">
-                        Cancel
-                    </Button>
-                    <Button onClick={modifyAlbumAPI} sx={{ backgroundColor: "#0a475e" }} variant="contained">
-                        Modify
-                    </Button>
-                </DialogActions>
-            </Dialog>
-
-            {/* Modal for Updating Event */}
-            <Dialog open={update} onClose={() => setUpdate(false)}>
-                <DialogTitle>ModifyEvent</DialogTitle>
-                <DialogContent>
-                    <TextField
-                        label="Event Name"
-                        fullWidth
-                        margin="dense"
-                        value={eventNameUpdate}
-                        onChange={(e) => setEventNameUpdate(e.target.value)}
-                    />
-                    <TextField
-                        label="Event Date"
-                        type="date"
-                        fullWidth
-                        margin="dense"
-                        InputLabelProps={{ shrink: true }}
-                        value={eventDateUpdate}
-                        onChange={(e) => setEventDateUpdate(e.target.value)}
-                    />
-                    <TextField
-                        label="Photographer Password"
-                        fullWidth
-                        margin="dense"
-                        type={showPhotographerPassword ? 'text' : 'password'}
-                        value={updatePhotographerPassword}
-                        onChange={(e) => setupdatePhotographerPassword(e.target.value)}
-                        required
-                        InputProps={{
-                            endAdornment: (
-                                <InputAdornment position="end">
-                                    <IconButton onClick={() => setShowPhotographerPassword((prev) => !prev)} edge="end">
-                                        {showPhotographerPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                                    </IconButton>
-                                </InputAdornment>
-                            ),
-                        }}
-                    />
-                    <TextField
-                        label="Attendee Password"
-                        fullWidth
-                        margin="dense"
-                        type={showAttendeePassword ? 'text' : 'password'}
-                        value={updateAttendeePassword}
-                        onChange={(e) => setupdateAttendeePassword(e.target.value)}
-                        required
-                        InputProps={{
-                            endAdornment: (
-                                <InputAdornment position="end">
-                                    <IconButton onClick={() => setShowAttendeePassword((prev) => !prev)} edge="end">
-                                        {showAttendeePassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                                    </IconButton>
-                                </InputAdornment>
-                            ),
-                        }}
-                    />
-                    <Box display="flex" alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" width="100%" flexDirection={{ xs: "column", sm: "row" }}>
-                        <Box display="flex" alignItems="center" gap={1}>
-                            <Typography variant="body2"><strong>Watermark Status</strong></Typography>
-                            <Switch
-                                checked={enabled}
-                                onChange={(e) => setEnabled(e.target.checked)}
-                            />
-                        </Box>
-                        <Box display="flex" alignItems="center" gap={1}>
-                            <Typography variant="body2"><strong>Guest Privacy</strong></Typography>
-                            <Switch
-                                checked={viewAllStatus}
-                                onChange={(e) => setViewAllStatus(e.target.checked)}
-                            />
-                        </Box>
-                    </Box>
-                </DialogContent>
-                {errors && (
-                    <p style={{ color: 'red', marginTop: 0, marginBottom: '10px', textAlign: 'center' }}>
-                        {errors}
-                    </p>
-                )}
-                <DialogActions>
-                    <Button onClick={handleCancelEventModal} color="error" variant="outlined" >Cancel</Button>
-                    <Button onClick={handleConfirmUpdate} sx={{ backgroundColor: "#0a475e" }} variant="contained">Modify</Button>
-                </DialogActions>
-            </Dialog>
-
-            <Dialog open={limitErrorModal} onClose={() => setlimitErrorModal(false)}>
-                {/* <DialogTitle>Limit</DialogTitle> */}
-                <DialogContent>
-                    <Typography>{limitError ? limitError : null}</Typography>
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setlimitErrorModal(false)} sx={{ backgroundColor: "#0a475e" }} variant="contained">ok</Button>
-                </DialogActions>
-            </Dialog>
-
-            {/* Confirmation of delete events */}
-            <Dialog open={openDialog} onClose={() => setOpenDialog(false)}>
-                <DialogTitle>Confirm Delete</DialogTitle>
-                <DialogContent>
-                    <Typography>Are you sure you want to delete this event?</Typography>
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setOpenDialog(false)} color="error" variant="outlined" >
-                        Cancel
-                    </Button>
-                    <Button onClick={handleConfirmDelete} sx={{ color: '#fff' }} color="error" variant="contained">
-                        Delete
-                    </Button>
-                </DialogActions>
-            </Dialog>
-
-            {/* Modal for Album Qr Code */}
-            <Modal open={qrModalOpen} onClose={() => setQrModalOpen(false)}>
-                <Box
-                    sx={{
-                        position: "absolute",
-                        top: "50%",
-                        left: "50%",
-                        transform: "translate(-50%, -50%)",
-                        bgcolor: "white",
-                        boxShadow: 24,
-                        p: 4,
-                        borderRadius: 2,
-                        textAlign: "center"
-                    }}
-                >
-                    <IconButton
-                        onClick={() => {
-                            setQrModalOpen(false);
-                            setName('');
-                        }}
-                        sx={{
-                            position: "absolute",
-                            top: 8,
-                            right: 8,
-                        }}
-                    >
-                        <CloseIcon />
-                    </IconButton>
-                    <h3>{qrCodeType === "attendees"
-                        ? <>QR Code for Attendees<br />(Album - {name})</>
-                        : <>QR Code for Photographer<br />(Album - {name})</>}
-                    </h3>
-
-                    {albumQrCodeUrl && (
-                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                            <img
-                                src={albumQrCodeUrl}
-                                alt="QR Code"
-                                style={{ width: "200px", height: "200px", marginBottom: "16px" }}
-                            />
-
-                            {/* Button Group */}
-                            <div style={{ display: "flex", gap: "10px" }}>
-                                {/* Download Button */}
-                                <button
-                                    onClick={() => {
-                                        const link = document.createElement("a");
-                                        link.href = albumQrCodeUrl;
-                                        link.download = "album_qrcode.png";
-                                        document.body.appendChild(link);
-                                        link.click();
-                                        document.body.removeChild(link);
-                                    }}
-                                    style={{
-                                        padding: "10px 20px",
-                                        backgroundColor: "#1976d2",
-                                        color: "white",
-                                        border: "none",
-                                        borderRadius: "5px",
-                                        cursor: "pointer"
-                                    }}
-                                >
-                                    Download QR Code
-                                </button>
-
-                                {/* Copy URL Button */}
-                                <button
-                                    onClick={() => {
-                                        const copyUrl = `${URLS.albumQrCodeUrl}`.replace('#userType#', qrCodeType).replace('#albumId#', qrAlbumId);
-                                        // const copyUrl = `${window.location.origin}/album/${qrCodeType}/${qrAlbumId}`;
-                                        navigator.clipboard.writeText(copyUrl).then(() => {
-                                            setSnackbarMessage("URL copied to clipboard!");
-                                            setSnackbarOpen(true);
-                                        }).catch(() => {
-                                            setSnackbarMessage("Failed to copy URL.");
-                                            setSnackbarOpen(true);
-                                        });
-                                    }}
-                                    style={{
-                                        padding: "10px 20px",
-                                        backgroundColor: "#43a047", // Green
-                                        color: "white",
-                                        border: "none",
-                                        borderRadius: "5px",
-                                        cursor: "pointer"
-                                    }}
-                                >
-                                    Copy URL
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                </Box>
-            </Modal>
-
-            {/* Modal for showing QR Code */}
-            <Modal open={openQr} onClose={() => setOpenQr(false)}>
-                <Box
-                    sx={{
-                        position: "absolute",
-                        top: "50%",
-                        left: "50%",
-                        transform: "translate(-50%, -50%)",
-                        bgcolor: "white",
-                        boxShadow: 24,
-                        p: 4,
-                        borderRadius: 2,
-                        textAlign: "center"
-                    }}
-                >
-                    <IconButton
-                        onClick={() => { setOpenQr(false); setName(''); }}
-                        sx={{
-                            position: "absolute",
-                            top: 8,
-                            right: 8,
-                        }}
-                    >
-                        <CloseIcon />
-                    </IconButton>
-                    <h3> QR Code for Attendees <br />(Event - {name} )</h3>
-
-                    {qrcodeUrl && (
-                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                            <img
-                                src={qrcodeUrl}
-                                alt="QR Code"
-                                style={{ width: "200px", height: "200px", marginBottom: "16px" }}
-                            />
-
-                            {/* Button Group */}
-                            <div style={{ display: "flex", gap: "10px" }}>
-                                {/* Download Button */}
-                                <button
-                                    onClick={() => {
-                                        const link = document.createElement("a");
-                                        link.href = qrcodeUrl;
-                                        link.download = "event_qrcode.png";
-                                        document.body.appendChild(link);
-                                        link.click();
-                                        document.body.removeChild(link);
-                                    }}
-                                    style={{
-                                        padding: "10px 20px",
-                                        backgroundColor: "#1976d2",
-                                        color: "white",
-                                        border: "none",
-                                        borderRadius: "5px",
-                                        cursor: "pointer"
-                                    }}
-                                >
-                                    Download QR Code
-                                </button>
-
-                                {/* Copy URL Button */}
-                                <button
-                                    onClick={() => {
-                                        const customUrl = `${URLS.attendeesUrl}`.replace('#eventId#', qrEventId);
-                                        navigator.clipboard.writeText(customUrl).then(() => {
-                                            setSnackbarMessage("URL copied to clipboard!");
-                                            setSnackbarOpen(true);
-                                        }).catch(() => {
-                                            setSnackbarMessage("Failed to copy URL.");
-                                            setSnackbarOpen(true);
-                                        });
-                                    }}
-                                    style={{
-                                        padding: "10px 20px",
-                                        backgroundColor: "#43a047", // Green
-                                        color: "white",
-                                        border: "none",
-                                        borderRadius: "5px",
-                                        cursor: "pointer"
-                                    }}
-                                >
-                                    Copy URL
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                </Box>
-            </Modal>
-
-            {/* Modal for upload and showing QR Code */}
-            <Modal open={openQrModal} onClose={() => setOpenQrModal(false)}>
-                <Box
-                    sx={{
-                        minWidth: 300,
-                        position: "absolute",
-                        top: "50%",
-                        left: "50%",
-                        transform: "translate(-50%, -50%)",
-                        bgcolor: "white",
-                        boxShadow: 24,
-                        p: 4,
-                        borderRadius: 2,
-                        textAlign: "center",
-                    }}
-                >
-                    <IconButton
-                        onClick={() => { setOpenQrModal(false); setName(''); }}
-                        sx={{
-                            position: "absolute",
-                            top: 8,
-                            right: 8,
-                        }}
-                    >
-                        <CloseIcon />
-                    </IconButton>
-                    <h3> QR Code for Photographers <br />(Event - {name})</h3>
-                    {qrCodeUpload && (
-                        <>
-                            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                                <img src={qrCodeUpload} alt="QR Code" style={{ width: "200px", height: "200px", marginBottom: "16px" }} />
-                                <div style={{ display: "flex", gap: "10px" }}>
-                                    <button
-                                        onClick={() => {
-                                            const link = document.createElement("a");
-                                            link.href = qrCodeUpload;
-                                            link.download = "event_qrcode_Upload.png";
-                                            document.body.appendChild(link);
-                                            link.click();
-                                            document.body.removeChild(link);
-                                        }}
-                                        style={{
-                                            padding: "10px 20px",
-                                            backgroundColor: "#1976d2",
-                                            color: "white",
-                                            border: "none",
-                                            borderRadius: "5px",
-                                            cursor: "pointer"
-                                        }}
+                        <Box display="flex" alignItems={{ xs: "flex-start", sm: "center" }} justifyContent="space-between" width="100%" flexDirection={{ xs: "column", sm: "row" }} gap={2}>
+                            {userCurrrentSubscription?.subscriptionDetails?.enable_photobooth_slots && (
+                                <>
+                                    <Box display="flex" alignItems="center" gap={1}>
+                                        <Typography variant="body2"><strong>Enable Photobooth</strong></Typography>
+                                        <Switch
+                                            checked={enablePhotobooth}
+                                            onChange={(e) => handlePhotoboothChange(e.target.checked)}
+                                        />
+                                    </Box>
+                                    <Tooltip
+                                        title={PRIVACY_MODE_TOOLTIP}
+                                        open={showPrivacyModeTooltip}
+                                        arrow
+                                        placement="top"
+                                        disableHoverListener
+                                        disableFocusListener
+                                        disableTouchListener
                                     >
-                                        Download QR Code
-                                    </button>
-                                    <button
-                                        onClick={() => {
-                                            const uploadUrl = `${URLS.photographerUrl}`.replace('#eventId#', qrEventUpload);
-                                            // const uploadUrl = `${window.location.origin}/events/Photographer/${qrEventUpload}`;
-                                            navigator.clipboard.writeText(uploadUrl).then(() => {
-                                                setSnackbarMessage("URL copied to clipboard!");
-                                                setSnackbarOpen(true);
-                                            })
-                                                .catch(() => {
-                                                    setSnackbarMessage("Failed to copy URL.");
-                                                    setSnackbarOpen(true);
-                                                });
-                                        }}
-                                        style={{
-                                            padding: "10px 20px",
-                                            backgroundColor: "#43a047", // Green
-                                            color: "white",
-                                            border: "none",
-                                            borderRadius: "5px",
-                                            cursor: "pointer"
-                                        }}
-                                    >
-                                        Copy URL
-                                    </button>
-                                </div>
-                            </div>
-                        </>
-                    )}
-                </Box>
-            </Modal>
-
-            {/* Modal for Adding Album */}
-            <Dialog open={openAlbum} onClose={() => setOpenAlbum(false)}>
-                <DialogTitle style={{ textAlign: 'center' }}>Add Album</DialogTitle>
-                <DialogContent>
-                    <TextField
-                        label="Album Name"
-                        fullWidth
-                        margin="dense"
-                        value={albumName}
-                        onChange={(e) => setAlbumName(e.target.value)}
-                        required
-                    />
-                    <TextField
-                        label="Photographer Password"
-                        fullWidth
-                        margin="dense"
-                        type={showPhotographerPassword ? 'text' : 'password'}
-                        value={photographerPassword}
-                        onChange={(e) => setPhotographerPassword(e.target.value)}
-                        required
-                        InputProps={{
-                            endAdornment: (
-                                <InputAdornment position="end">
-                                    <IconButton onClick={() => setShowPhotographerPassword((prev) => !prev)} edge="end">
-                                        {showPhotographerPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                                    </IconButton>
-                                </InputAdornment>
-                            ),
-                        }}
-                    />
-                    <TextField
-                        label="Attendee Password"
-                        fullWidth
-                        margin="dense"
-                        type={showAttendeePassword ? 'text' : 'password'}
-                        value={attendeePassword}
-                        onChange={(e) => setAttendeePassword(e.target.value)}
-                        required
-                        InputProps={{
-                            endAdornment: (
-                                <InputAdornment position="end">
-                                    <IconButton onClick={() => setShowAttendeePassword((prev) => !prev)} edge="end">
-                                        {showAttendeePassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                                    </IconButton>
-                                </InputAdornment>
-                            ),
-                        }}
-                    />
+                                        <Box display="flex" alignItems="center" gap={1}>
+                                            <Typography variant="body2"><strong>Privacy Mode</strong></Typography>
+                                            <Switch
+                                                checked={privacyMode}
+                                                onChange={(e) => setPrivacyMode(e.target.checked)}
+                                            />
+                                        </Box>
+                                    </Tooltip>
+                                </>
+                            )}
+                        </Box>
                 </DialogContent>
                 {errors && (
                     <p style={{ color: 'red', marginTop: 0, marginBottom: '10px', textAlign: 'center' }}>
@@ -1322,48 +1452,49 @@ const Events = () => {
                 )}
                 <DialogActions>
                     <Button onClick={handleCancelCreateAlbumModal} color="error" variant="outlined">Cancel</Button>
-                    <Button onClick={createAlbums} sx={{ backgroundColor: "#0a475e" }} variant="contained">Add</Button>
-                </DialogActions>
-            </Dialog>
+                        <Button onClick={createAlbums} sx={{ backgroundColor: "#0a475e" }} variant="contained">Add</Button>
+                    </DialogActions>
+                </Dialog>
 
-            {/* {Modal for Album Delete} */}
-            <Dialog open={openModal} onClose={() => setOpenModal(false)}>
-                <DialogTitle sx={{ textAlign: 'center' }}> Confirm Delete</DialogTitle>
-                <DialogContent>
-                    <DialogContentText>
-                        <Typography>Are you sure you want to delete this album?</Typography>
-                    </DialogContentText>
-                    {deleteError && (
-                        <Typography color="error" variant="body2">
-                            {deleteError}
-                        </Typography>
-                    )}
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setOpenModal(false)} color="error" variant="outlined">
-                        Cancel
-                    </Button>
-                    <Button onClick={handleAlbumDelete} sx={{ color: '#fff' }} color="error" variant="contained">
-                        Delete
-                    </Button>
-                </DialogActions>
-            </Dialog>
+                {/* {Modal for Album Delete} */}
+                <Dialog open={openModal} onClose={() => setOpenModal(false)}>
+                    <DialogTitle sx={{ textAlign: 'center' }}> Confirm Delete</DialogTitle>
+                    <DialogContent>
+                        <DialogContentText>
+                            <Typography>Are you sure you want to delete this album?</Typography>
+                        </DialogContentText>
+                        {deleteError && (
+                            <Typography color="error" variant="body2">
+                                {deleteError}
+                            </Typography>
+                        )}
+                    </DialogContent>
+                    <DialogActions>
+                        <Button onClick={() => setOpenModal(false)} color="error" variant="outlined">
+                            Cancel
+                        </Button>
+                        <Button onClick={handleAlbumDelete} sx={{ color: '#fff' }} color="error" variant="contained">
+                            Delete
+                        </Button>
+                    </DialogActions>
+                </Dialog>
 
-            {/* Snackbar for show message*/}
-            <Snackbar
-                open={snackbarOpen}
-                autoHideDuration={3000}
-                onClose={() => setSnackbarOpen(false)}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-            >
-                <Alert severity="success" onClose={() => setSnackbarOpen(false)} variant="filled" sx={{ width: '100%' }}>
-                    {snackbarMessage}
-                </Alert>
-            </Snackbar>
+                {/* Snackbar for show message*/}
+                <Snackbar
+                    open={snackbarOpen}
+                    autoHideDuration={3000}
+                    onClose={() => setSnackbarOpen(false)}
+                    anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+                >
+                    <Alert severity="success" onClose={() => setSnackbarOpen(false)} variant="filled" sx={{ width: '100%' }}>
+                        {snackbarMessage}
+                    </Alert>
+                </Snackbar>
 
 
-            {/* </div > */}
-        </Box>
+                {/* </div > */}
+            </Box>
+        </>
     );
 };
 

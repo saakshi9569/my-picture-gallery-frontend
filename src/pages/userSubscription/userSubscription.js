@@ -3,7 +3,7 @@ import {
     Container, Grid, Card, Box, CardContent, Typography, Button,
     Dialog, DialogTitle, DialogContent, DialogActions, ListItemText,
     ListItemIcon, ListItem, List , TableCell , TableContainer , Table , TableHead , TableRow , TableBody , Paper,
-    TablePagination, Drawer, TextField, Divider
+    TablePagination, Drawer, TextField, Divider, FormControlLabel, RadioGroup, Radio,
 } from '@mui/material';
 import { ArrowBackIcon } from "../../utils/icons"
 import HttpRequests from '../../utils/HttpRequests';
@@ -28,6 +28,8 @@ const UserSubscription = () => {
     const [isloading, issetloading] = useState(false);
     const [planShow, setPlanShow] = useState(false);
     const [status, setStatus] = useState(null);
+    const [statusModal, setStatusModal] = useState(false);
+    const [statusAction, setStatusAction] = useState(null);
     const [subscriptionHistory , setSubscriptionHistory] = useState([]);
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10); 
@@ -37,6 +39,9 @@ const UserSubscription = () => {
     const [finalPrice, setFinalPrice] = useState(null);
     const [promoData, setPromoData] = useState(null);
     const [selectedPlan, setSelectedPlan] = useState(null);
+    const [feedbackModal, setFeedbackModal] = useState(false);
+    const [feedbackType, setFeedbackType] = useState('');
+    const [feedbackDescription, setFeedbackDescription] = useState(''); 
 
     const handleChangePage = (event, newPage) => {
         setPage(newPage);
@@ -126,6 +131,7 @@ const UserSubscription = () => {
         try {
             const request = new HttpRequests();
             const respo = await request.get(URLS.checkSubscription);
+            console.log("Check Subscription Response:", respo);
             if (respo.success ) {
                 //  NO ACTIVE SUBSCRIPTION
                 if (respo?.isSubscribed === false) {
@@ -133,13 +139,17 @@ const UserSubscription = () => {
                   setPlanShow(true);
                   return;
                 }
-                // ACTIVE SUBSCRIPTION
+                // ACTIVE SUBSCRIPTION OR PAUSED SUBSCRIPTION
                 if(respo.data.userSubscription.subscription_plan_id){
                     setStartDate(respo.data.userSubscription.started_at);
                     setEndDate(respo.data.userSubscription.end_date);
                     setCurrentPlan(respo.data.subscriptionDetails);
                     setCurrentSubscriptionId(respo.data.userSubscription.subscription_plan_id)
                     setStatus(respo.data.userSubscription.status);
+                    console.log("Active subscription found:", respo.data.userSubscription);
+                    if (respo.data.userSubscription.status === 'paused') {
+                        setPlanShow(true);
+                    }
                 }
             }
         } catch (error) {
@@ -220,6 +230,9 @@ const UserSubscription = () => {
                 setCurrentSubscriptionId(null);
                 checkSubscription();
                 showMessage(response.message || "Subscription cancelled successfully!", "success");
+                // Open feedback modal after successful cancellation
+                setCancelModal(false);
+                setFeedbackModal(true);
             } 
         } catch (error) {
             // console.error("Cancel Subscription Error:", error);
@@ -229,6 +242,72 @@ const UserSubscription = () => {
                 showMessage("An unexpected error occurred while cancelling subscription.", "error");
             }
         }finally{
+            issetloading(false);
+        }
+    };
+
+    const handleSubmitFeedback = async () => {
+        // Validate both fields are required
+        if (!feedbackType) {
+            showMessage("Please select a feedback type.", "error");
+            return;
+        }
+
+        issetloading(true);
+        try {
+            const feedbackBody = {
+                type: feedbackType,
+                description: feedbackDescription.trim() || null,
+            };
+
+            const request = new HttpRequests();
+            const response = await request.post(URLS.submitFeedback, feedbackBody);
+
+            if (response.status === 200 || response.success) {
+                showMessage("Thank you for your feedback!", "success");
+            }
+        } catch (error) {
+            console.error("Feedback submission error:", error);
+            showMessage("Failed to submit feedback.", "warning");
+        } finally {
+            setFeedbackModal(false);
+            setFeedbackType('');
+            setFeedbackDescription('');
+            issetloading(false);
+        }
+    };
+
+    const handleUpdateSubscriptionStatus = async () => {
+        if (!statusAction) return;
+        issetloading(true);
+        try {
+            const request = new HttpRequests();
+            const body = {
+                status: statusAction,
+                subscription_plan_id: currentSubscriptionId,
+            };
+            const response = await request.put(URLS.updateSubscriptionStatus, body);
+
+            if (response.status === 200 || response.success) {
+                const nextStatus = statusAction === 'pause' ? 'paused' : 'active';
+                setStatus(nextStatus);
+                if (statusAction === 'pause') {
+                    setPlanShow(true);
+                } else {
+                    setPlanShow(false);
+                }
+                showMessage(response.message || `Subscription ${statusAction === 'pause' ? 'paused' : 're-activated'} successfully!`, "success");
+                await checkSubscription();
+                await handleUserSubscriptionHistory();
+                setStatusModal(false);
+            }
+        } catch (error) {
+            if(error.status === 400){
+                showMessage(error.error || "Failed to update subscription status.", "error");
+            } else {
+                showMessage("An unexpected error occurred while updating subscription status.", "error");
+            }
+        } finally {
             issetloading(false);
         }
     };
@@ -282,7 +361,7 @@ const UserSubscription = () => {
         return Number.isFinite(parsed) ? parsed : 0;
     };
 
-    const formatCurrency = (value) => `${toAmount(value).toFixed(2)}`;
+    const formatCurrency = (value) => `$${toAmount(value).toFixed(2)}`;
 
     const getPlanPrice = (plan) => toAmount(plan?.price);
 
@@ -409,7 +488,7 @@ const UserSubscription = () => {
                         </Box>
                         <Grid container spacing={2} justifyContent="center">
                             {data && data.subscriptions && data.subscriptions.map((subs, index) => (
-                                <Grid item xs={12} md={6} lg={6} key={subs.id || index}>
+                                <Grid item xs={12} md={6} lg={4} key={subs.id || index}>
                                     {(() => {
                                         const breakdown = getPriceBreakdown(subs, null);
                                         const isCurrentPlan = subs.id === currentSubscriptionId;
@@ -467,14 +546,14 @@ const UserSubscription = () => {
                                                     <Box sx={{ mb: 2.5 }}>
                                                         {breakdown.planDiscount > 0 && !showOriginalOnly && (
                                                             <Typography sx={{ color: "#9ca3af", textDecoration: "line-through", fontSize: 20, mb: 0.5 }}>
-                                                                {formatCurrency(breakdown.originalPrice)}USD/month
+                                                                {formatCurrency(breakdown.originalPrice)}/month
                                                             </Typography>
                                                         )}
                                                         <Box sx={{ display: "flex", alignItems: "baseline", gap: 1 }}>
                                                             <Typography variant="h2" fontWeight={800} sx={{ color: "#111827", lineHeight: 1 }}>
-                                                                $ {formatCurrency(breakdown.finalAmount)}
+                                                                {formatCurrency(breakdown.finalAmount)}
                                                             </Typography>
-                                                            <Typography sx={{ color: "#6b7280", fontSize: 18 }}>USD/month</Typography>
+                                                            <Typography sx={{ color: "#6b7280", fontSize: 18 }}>/month</Typography>
                                                         </Box>
                                                         {breakdown.totalSavings > 0 && (
                                                             <Typography sx={{ color: "#047857", fontWeight: 700, mt: 1 }}>
@@ -503,7 +582,7 @@ const UserSubscription = () => {
                                                             }}
                                                         >
                                                             {breakdown.referralDiscount > 0
-                                                                ? `Referral discount applied: $ ${formatCurrency(breakdown.referralDiscount)} off`
+                                                                ? `Referral discount applied: ${formatCurrency(breakdown.referralDiscount)} off`
                                                                 : discountText}
                                                         </Box>
                                                     )}
@@ -646,6 +725,38 @@ const UserSubscription = () => {
                                             >
                                                 Change Plan
                                             </Button>
+                                            {status === 'active' && (
+                                                <Button
+                                                    variant="outlined"
+                                                    color="warning"
+                                                    sx={{
+                                                        marginRight: '10px',
+                                                        borderColor: '#ff9800',
+                                                        color: '#ff9800',
+                                                        fontWeight: 'bold',
+                                                        mt: { xs: 2, md: 0 }
+                                                    }}
+                                                    onClick={() => { setStatusAction('pause'); setStatusModal(true); }}
+                                                >
+                                                    Pause
+                                                </Button>
+                                            )}
+                                            {status === 'pause' && (
+                                                <Button
+                                                    variant="outlined"
+                                                    color="success"
+                                                    sx={{
+                                                        marginRight: '10px',
+                                                        borderColor: '#4caf50',
+                                                        color: '#4caf50',
+                                                        fontWeight: 'bold',
+                                                        mt: { xs: 2, md: 0 }
+                                                    }}
+                                                    onClick={() => { setStatusAction('active'); setStatusModal(true); }}
+                                                >
+                                                    Resume
+                                                </Button>
+                                            )}
                                             {currentPlan.slug !== URLS.FREE_SUBSCRIPTION_SLUG && (
                                                 <Button
                                                     variant="outlined"
@@ -762,12 +873,11 @@ const UserSubscription = () => {
                     <Button onClick={() => setCancelModal(false)} color="error" variant="outlined"  >
                         No
                     </Button>
-                    <Button onClick={() => { handleCancelSubscription(); setCancelModal(false) }} sx={{ backgroundColor: "#0a475e", '&:hover': { backgroundColor: "#083848" } }} variant="contained">
+                    <Button onClick={() => { handleCancelSubscription() }} sx={{ backgroundColor: "#0a475e", '&:hover': { backgroundColor: "#083848" } }} variant="contained">
                         Yes
                     </Button>
                 </DialogActions>
             </Dialog>
-
             <Drawer
                 anchor="right"
                 open={couponModal}
@@ -826,11 +936,11 @@ const UserSubscription = () => {
                                 >
                                     {breakdown.originalPrice > breakdown.finalAmount && (
                                         <Typography sx={{ textDecoration: "line-through", color: "#94a3b8", fontSize: 14 }}>
-                                            {formatCurrency(breakdown.originalPrice)} USD/month
+                                            {formatCurrency(breakdown.originalPrice)}/month
                                         </Typography>
                                     )}
                                     <Typography sx={{ fontSize: 32, fontWeight: 900, color: "#0a475e", mt: 0.5, lineHeight: 1.1 }}>
-                                        {formatCurrency(breakdown.finalAmount)} USD/month
+                                        {formatCurrency(breakdown.finalAmount)}/month
                                     </Typography>
                                     {hasReferral && (
                                         <Typography sx={{ mt: 1.2, color: "#047857", fontSize: 13, fontWeight: 800 }}>
@@ -860,27 +970,25 @@ const UserSubscription = () => {
                                     </Box>
                                     <Box className="price-breakdown-box">
                                         <Typography className="price-breakdown-title">Original price</Typography>
-                                        <Typography className="price-breakdown-price">USD {formatCurrency(breakdown.originalPrice)}</Typography>
+                                        <Typography className="price-breakdown-price">{formatCurrency(breakdown.originalPrice)}</Typography>
                                     </Box>
                                     {breakdown.planDiscount > 0 && (
                                         <Box className="price-breakdown-box" sx={{ backgroundColor: "#f0fdf4" }}>
                                             <Typography className="price-breakdown-title">Plan discount</Typography>
-                                            <Typography className="price-breakdown-price">- USD {formatCurrency(breakdown.planDiscount)}</Typography>
+                                            <Typography className="price-breakdown-price">- {formatCurrency(breakdown.planDiscount)}</Typography>
                                         </Box>
                                     )}
-                                    {breakdown.planPrice && breakdown.planPrice !== breakdown.originalPrice && (
-                                        <Box className="price-breakdown-box">
-                                            <Typography className="price-breakdown-title">Plan price</Typography>
-                                            <Typography className="price-breakdown-price">USD {formatCurrency(breakdown.planPrice)}</Typography>
-                                        </Box>
-                                    )} 
+                                    <Box className="price-breakdown-box">
+                                        <Typography className="price-breakdown-title">Plan price</Typography>
+                                        <Typography className="price-breakdown-price">{formatCurrency(breakdown.planPrice)}</Typography>
+                                    </Box>
                                     {hasReferral && (
                                         <Box className="price-breakdown-box" sx={{ backgroundColor: "#ecfdf5" }}>
                                             <Box>
                                                 <Typography className="price-breakdown-title">Referral discount</Typography>
                                                 <Typography className="price-breakdown-subtitle">First paid subscription only</Typography>
                                             </Box>
-                                            <Typography sx={{ color: "#047857", fontWeight: 900 }}>- USD {formatCurrency(breakdown.referralDiscount)}</Typography>
+                                            <Typography sx={{ color: "#047857", fontWeight: 900 }}>- {formatCurrency(breakdown.referralDiscount)}</Typography>
                                         </Box>
                                     )}
                                     {hasCoupon && (
@@ -889,13 +997,13 @@ const UserSubscription = () => {
                                                 <Typography sx={{ color: "#6d28d9", fontSize: 14, fontWeight: 900 }}>Coupon discount</Typography>
                                                 <Typography sx={{ color: "#7c3aed", fontSize: 12 }}>Overrides referral discount</Typography>
                                             </Box>
-                                            <Typography sx={{ color: "#6d28d9", fontWeight: 900 }}>- USD {formatCurrency(breakdown.couponDiscount)}</Typography>
+                                            <Typography sx={{ color: "#6d28d9", fontWeight: 900 }}>- {formatCurrency(breakdown.couponDiscount)}</Typography>
                                         </Box>
                                     )}
                                     <Divider sx={{ borderColor: "#e5e7eb" }} />
                                     <Box className="price-breakdown-box" sx={{ backgroundColor: "#0a475e" }}>
                                         <Typography sx={{ color: "#fff", fontWeight: 900 }}>Final payable</Typography>
-                                        <Typography sx={{ color: "#fff", fontWeight: 900, fontSize: 20 }}>USD {formatCurrency(breakdown.finalAmount)}</Typography>
+                                        <Typography sx={{ color: "#fff", fontWeight: 900, fontSize: 20 }}>{formatCurrency(breakdown.finalAmount)}</Typography>
                                     </Box>
                                 </Box>
 
@@ -914,14 +1022,14 @@ const UserSubscription = () => {
                                     }}
                                 >
                                     <Typography sx={{ fontSize: 14, fontWeight: 900 }}>Total savings</Typography>
-                                    <Typography sx={{ fontSize: 16, fontWeight: 900 }}>USD {formatCurrency(breakdown.totalSavings)}</Typography>
+                                    <Typography sx={{ fontSize: 16, fontWeight: 900 }}>{formatCurrency(breakdown.totalSavings)}</Typography>
                                 </Box>
 
                                 <Typography variant="subtitle1" fontWeight={800} sx={{ color: "#111827", mb: 1 }}>
                                     Coupon Code
                                 </Typography>
                                 <Typography variant="body2" sx={{ color: "#6b7280", mb: 1.5 }}>
-                                    You’ll automatically receive one discount — whichever is highest among referral, coupon, or promotional offer.
+                                    A coupon replaces the referral discount for this transaction.
                                 </Typography>
                                 <Box className="price-breakdown-box" gap={1} sx={{ mb: promoData || couponError ? 1 : 2.5 }}>
                                     <TextField
@@ -988,7 +1096,89 @@ const UserSubscription = () => {
                     );
                 })()}
             </Drawer>
+            {/* Feedback Form Dialog */}
+            <Dialog open={feedbackModal} onClose={() => setFeedbackModal(false)} maxWidth="sm" fullWidth>
+                <DialogTitle>Feedback</DialogTitle>
+                <DialogContent>
+                    <Box sx={{ pt: 2 }}>
+                        <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 2 }}>
+                            Why are you cancelling?
+                        </Typography>
+                        <RadioGroup
+                            value={feedbackType}
+                            onChange={(e) => setFeedbackType(e.target.value)}
+                            sx={{ mb: 3 }}
+                        >
+                            <FormControlLabel
+                                value="too_expensive"
+                                control={<Radio />}
+                                label="Too expensive"
+                            />
+                            <FormControlLabel
+                                value="missing_features"
+                                control={<Radio />}
+                                label="Missing features"
+                            />
+                            <FormControlLabel
+                                value="poor_performance"
+                                control={<Radio />}
+                                label="Poor performance"
+                            />
+                            <FormControlLabel
+                                value="not_using"
+                                control={<Radio />}
+                                label="Not using the service"
+                            />
+                            <FormControlLabel
+                                value="other"
+                                control={<Radio />}
+                                label="Other"
+                            />
+                        </RadioGroup>
 
+                        <TextField
+                            fullWidth
+                            multiline
+                            rows={4}
+                            label="Additional Comments"
+                            placeholder="Please share any additional feedback or suggestions..."
+                            value={feedbackDescription}
+                            onChange={(e) => setFeedbackDescription(e.target.value)}
+                            variant="outlined"
+                            required
+                        />
+                    </Box>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setFeedbackModal(false)} color="primary" variant="outlined">
+                        Cancel
+                    </Button>
+                    <Button 
+                        onClick={handleSubmitFeedback} 
+                        sx={{ backgroundColor: "#0a475e", '&:hover': { backgroundColor: "#083848" } }} 
+                        variant="contained"
+                    >
+                        Submit Feedback
+                    </Button>
+                </DialogActions>
+            </Dialog>
+            {/* pause or active subscription modal */}
+            <Dialog open={statusModal} onClose={() => setStatusModal(false)}>
+                <DialogTitle>{statusAction === 'active' ? 'Activate Subscription' : 'Pause Subscription'}</DialogTitle>
+                <DialogContent>
+                    <Typography>
+                        Are you sure you want to {statusAction === 'active' ? 'activate' : 'pause'} this subscription?
+                    </Typography>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setStatusModal(false)} color="error" variant="outlined">
+                        No
+                    </Button>
+                    <Button onClick={() => { handleUpdateSubscriptionStatus(); }} sx={{ backgroundColor: "#0a475e", '&:hover': { backgroundColor: "#083848" } }} variant="contained">
+                        Yes
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </Container>
 
     );
