@@ -1,0 +1,115 @@
+.auth-root-container {
+  height: 100vh;
+}
+
+.auth-grid-container {
+  height: 100%;
+}
+
+.auth-form-grid {
+  display: flex;
+  align-items: center;
+}
+
+.auth-form-box {
+  width: 80%;
+  padding: 32px; /* 4 * 8px */
+  background-color: white;
+  border-radius: 8px;
+  box-shadow: 0px 3px 6px rgba(0, 0, 0, 0.1);
+}
+
+.auth-image-box {
+  height: 100%;
+  background-image: url("../images/bg.svg");
+  background-size: cover;
+  background-position: center;
+  border-radius: 8px;
+}
+
+.header-container {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.title {
+  margin-bottom: 16px;
+}
+
+.submit-button {
+  margin-top: 16px;
+  background-color: #0a475e !important;
+  color: white;
+}
+
+.submit-button:hover {
+  background-color: #0a475ec7;
+}
+
+.back-link-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.resend-container {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    margin-top: 8px; 
+    margin-bottom: 10px;
+}
+
+.price-breakdown-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.price-breakdown-title {
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.price-breakdown-price {
+  color: #111827;
+  font-weight: 800;
+  font-size: 14px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.price-breakdown-subtitle {
+  font-size: 11px !important;
+  color: #64748b;
+  font-weight: 600;
+  margin-top: 2px !important;
+}
+
+.discount-plan,
+.discount-referral {
+  color: #047857 !important;
+}
+
+.discount-label-referral {
+  color: #047857 !important;
+  font-weight: 900 !important;
+}
+
+.discount-coupon,
+.discount-label-coupon {
+  color: #6d28d9 !important;
+  font-weight: 900 !important;
+}
+
+.final-breakdown-row {
+  background: linear-gradient(135deg, #083848, #0a475e);
+  border-bottom: 0;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}

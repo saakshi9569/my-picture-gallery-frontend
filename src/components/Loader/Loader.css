@@ -1,0 +1,17 @@
+.loader-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100%;
+    width: 100%;
+    background-color: #000000a0;
+    z-index: 9999;
+}
+  
+.custom-loader {
+    color: #4e97b1f5 !important; /* Apply color */
+}
+  

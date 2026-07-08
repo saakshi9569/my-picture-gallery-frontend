@@ -1,0 +1,249 @@
+:root {
+  --primaryColor: #0a475e; 
+}
+
+/* ---------- APPBAR ---------- */
+.common-appbar {
+  background-color: var(--primaryColor) !important;
+  width: 100%;
+}
+@media (min-width: 600px) {
+  .common-appbar {
+    width: auto;
+  }
+}
+.back-button {
+  display: flex;
+  align-items: center;
+}
+.back-button:hover {
+  background-color: transparent !important;
+}
+
+/* ---------- BUTTONS ---------- */
+/* Info Button (inside tooltip) */
+.common-info-button {
+  background-color: var(--primaryColor);
+  cursor: pointer;
+  color: white !important;
+  margin-left: auto;
+  border-radius: 50%;
+  padding: 4px; /* optional for spacing */
+  transition: transform 0.2s ease-in-out;
+}
+
+.common-info-button:hover {
+  transform: scale(1.1);
+}
+
+/* ===========================
+   Upload & Action Container
+   =========================== */
+.upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: 1rem;
+  gap: 12px;
+}
+
+@media (min-width: 600px) {
+  .upload-actions {
+    flex-direction: row;
+  }
+}
+
+/* ===========================
+   Common Button
+   =========================== */
+.common-button {
+  background-color: var(--primaryColor) !important;
+  color: white !important;
+}
+
+.common-button:hover {
+  opacity: 0.9;
+}
+
+.common-info-icon {
+  cursor: pointer;
+  color: white !important;
+  padding-left: 4px;
+}
+
+/* ===========================
+  Toggle Button
+   =========================== */
+.calendar-toggle {
+  background-color: var(--primaryColor) !important;
+  color: white !important;
+  display: flex;
+  align-items: center;
+  transition: all 0.2s ease-in-out;
+}
+
+.calendar-toggle:hover {
+  background-color: var(--primaryColor) !important;
+  box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* ===========================
+   Album Card
+   =========================== */
+.album-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  height: 100px;
+  box-shadow: 3px 3px 6px rgba(0, 0, 0, 0.2);
+  border-radius: 12px !important;
+  cursor: pointer;
+  transition: transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out;
+}
+
+.album-card:hover {
+  transform: scale(1.05);
+  box-shadow: 6px 6px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* With position relative (for non-attendee case) */
+.album-card-relative {
+  position: relative;
+}
+
+/* Album Icon */
+.album-icon {
+  font-size: 50px !important;
+}
+
+/* Album Card Content */
+.album-card-content {
+  text-align: center;
+  padding: 4px !important;
+}
+
+.album-card-title {
+  font-weight: bold !important;
+}
+
+/* ===========================
+   Upload Progress Box
+   =========================== */
+.upload-progress {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #000;
+  color: #fff;
+  padding: 14px 18px;
+  border-radius: 12px;
+  min-width: 280px;
+  z-index: 9999;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* Upload Progress Title */
+.upload-progress-title {
+  font-weight: bold;
+  margin-bottom: 10px;
+}
+
+/* Upload Progress Subtext */
+.upload-progress-sub {
+  margin-bottom: 10px;
+}
+
+/* Upload Progress List */
+.upload-progress-list {
+  max-height: 200px;
+  overflow-y: auto;
+  font-size: 14px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.upload-progress-list::-webkit-scrollbar {
+  display: none;
+}
+
+/* File Progress Box */
+.file-progress {
+  margin-bottom: 16px;
+}
+
+.file-progress-name {
+  margin-bottom: 4px;
+}
+
+.file-progress-bar {
+  height: 4px !important;
+  border-radius: 4px;
+  background-color: #444 !important;
+}
+
+.file-progress-bar .MuiLinearProgress-bar {
+  background-color: var(--primaryColor); 
+}
+
+.file-progress-percent {
+  margin-top: 4px;
+  display: block;
+  text-align: right;
+}
+
+/* ===========================
+   Loader Container
+   =========================== */
+.loader-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Gallery image item hover effect */
+.gallery-item {
+  position: relative;
+}
+
+.gallery-item:hover .delete-icon {
+  display: block !important;
+}
+
+/* Gallery image itself */
+.gallery-image {
+  width: 100%;
+  height: auto;
+  min-height: 150px;
+  object-fit: contain;
+  cursor: pointer;
+}
+
+@media (max-width: 1000px) {
+  .gallery-image {
+    object-fit: cover;      
+  }
+}
+
+/* Checkbox in gallery */
+.gallery-checkbox {
+  position: absolute !important;
+  top: 2px;
+  left: 2px;
+  padding: 5px !important;
+  z-index: 2;
+}
+
+/* Delete icon button */
+.delete-icon {
+  position: absolute !important;
+  top: 2px;
+  right: 2px;
+  padding: 1px !important;
+  border-radius: 3px !important;
+  display: none !important;
+  z-index: 3;
+  background: linear-gradient(135deg, rgba(78, 77, 77, 0.8), rgba(102, 100, 99, 0.8));
+}
